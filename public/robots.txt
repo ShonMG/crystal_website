@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://crystalmanagement.co.uk/sitemap.xml
