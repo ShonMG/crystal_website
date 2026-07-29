@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Phone, Mail, MapPin, CheckCircle2, Loader2, AlertCircle, ExternalLink } from 'lucide-react';
+import { Phone, Mail, MapPin, CheckCircle2, Loader2, AlertCircle, Sparkles } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
 
 const formSchema = z.object({
@@ -16,6 +16,10 @@ const formSchema = z.object({
   email: z.string().min(1, 'Email is required').includes('@', { message: 'Enter a valid email' }),
   phone: z.string().min(5, 'Phone number is required'),
   message: z.string().min(10, 'Please tell us a little about your vision'),
+  // Honeypot — real users never see or fill this field (visually hidden below).
+  // Bots that auto-fill every input will populate it, so we silently reject
+  // any submission where it's non-empty. Not shown in FormValues on purpose.
+  website: z.string().max(0, 'Spam detected').optional(),
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -31,10 +35,13 @@ interface ContactErrorResponse {
 }
 
 async function submitContact(values: FormValues): Promise<ContactSuccessResponse> {
+  // Strip the honeypot field before sending — the API doesn't need to know about it.
+  const { website, ...payload } = values;
+
   const res = await fetch('/api/contact', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(values),
+    body: JSON.stringify(payload),
   });
 
   if (!res.ok) {
@@ -52,18 +59,21 @@ export default function Contact() {
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
-    defaultValues: { fullName: '', email: '', phone: '', message: '' },
+    defaultValues: { fullName: '', email: '', phone: '', message: '', website: '' },
   });
 
   function onSubmit(values: FormValues) {
-    mutation.mutate(
-      { data: values },
-      {
-        onSuccess: () => {
-          form.reset();
-        },
+    // Silently swallow honeypot hits — don't tip off bots that they were caught.
+    if (values.website) {
+      form.reset();
+      return;
+    }
+
+    mutation.mutate(values, {
+      onSuccess: () => {
+        form.reset();
       },
-    );
+    });
   }
 
   return (
@@ -90,6 +100,9 @@ export default function Contact() {
 
       {/* Hero */}
       <section className="bg-card pt-20 pb-16 border-b border-card-border relative overflow-hidden text-center">
+        <div className="absolute top-10 -right-20 w-72 h-72 bg-primary/5 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute bottom-0 left-10 w-56 h-56 bg-accent/5 rounded-full blur-3xl pointer-events-none" />
+
         <div className="container mx-auto px-4 md:px-8 max-w-4xl relative z-10">
           <div className="mb-6 flex items-center justify-center gap-2 text-sm font-medium text-muted-foreground">
             <Link href="/" className="hover:text-primary transition-colors">Home</Link>
@@ -97,8 +110,11 @@ export default function Contact() {
             <span className="text-foreground">Contact</span>
           </div>
           <FadeIn>
+            <span className="inline-flex items-center gap-2 text-sm font-semibold tracking-widest uppercase text-primary mb-5">
+              <Sparkles className="w-4 h-4" /> Get in Touch
+            </span>
             <h1 className="text-5xl md:text-6xl font-serif text-foreground mb-6 leading-tight">
-              Ready to Build the Care Business You Have Always Envisioned?
+              Ready to Build the Care Business You Have <span className="italic text-primary">Always Envisioned?</span>
             </h1>
           </FadeIn>
           <FadeIn delay={0.1}>
@@ -116,7 +132,7 @@ export default function Contact() {
 
             {/* Left column — booking + contact info */}
             <FadeIn>
-              {/* Book a call */}
+              {/* Book a call — real Calendly embed */}
               <div className="mb-14">
                 <h2 className="text-3xl font-serif mb-2">Book Your Discovery Call</h2>
                 <p className="text-muted-foreground mb-8">
@@ -124,45 +140,19 @@ export default function Contact() {
                 </p>
 
                 {/*
-                  ── CALENDLY EMBED PLACEHOLDER ──────────────────────────────────
-                  To activate live booking:
-                    1. Create a free Calendly account at https://calendly.com
-                    2. Set up a 30-minute "Discovery Call" event type
-                    3. Replace the block below with:
-                         <div className="calendly-inline-widget rounded-2xl overflow-hidden border border-border" style={{ minWidth: 320, height: 700 }}>
-                           <iframe
-                             src="https://calendly.com/YOUR_USERNAME/discovery-call"
-                             width="100%"
-                             height="100%"
-                             frameBorder="0"
-                             title="Book a Discovery Call"
-                           />
-                         </div>
-                    4. Optionally install the official Calendly widget script in index.html
-                       for the pop-up widget variant.
+                  Replace YOUR_USERNAME with your real Calendly slug.
+                  Requires the Calendly widget script — add before </body> in index.html:
+                    <script src="https://assets.calendly.com/assets/external/widget.js" async></script>
 
-                  HubSpot ↔ Calendly sync:
-                    - In Calendly → Integrations → HubSpot, connect your account.
-                    - This automatically creates/updates HubSpot contacts for every booking
-                      with no extra code needed. The form below also pushes contacts directly.
-                  ── END PLACEHOLDER ─────────────────────────────────────────────
+                  HubSpot ↔ Calendly sync: In Calendly → Integrations → HubSpot, connect your
+                  account to auto-create/update contacts for every booking with no extra code.
                 */}
-                <div className="bg-accent/10 border-2 border-accent/30 border-dashed rounded-2xl p-10 text-center">
-                  <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-5">
-                    <Phone className="w-6 h-6 text-primary" />
-                  </div>
-                  <p className="font-semibold text-foreground text-lg mb-2">Online booking coming soon</p>
-                  <p className="text-muted-foreground text-sm mb-6 max-w-xs mx-auto">
-                    In the meantime, please call or email us directly — or use the enquiry form to tell us about your vision.
-                  </p>
-                  {/* TODO: Replace this button with the live Calendly link */}
-                  <a
-                    href="#enquiry-form"
-                    className="inline-flex items-center gap-2 bg-primary text-primary-foreground rounded-full px-7 py-3 font-medium text-sm shadow-md hover:shadow-lg hover:bg-primary/90 transition-all"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                    Send an Enquiry Below
-                  </a>
+                <div className="rounded-2xl overflow-hidden border border-border shadow-sm bg-card">
+                  <div
+                    className="calendly-inline-widget"
+                    data-url="https://calendly.com/YOUR_USERNAME/discovery-call?hide_gdpr_banner=1"
+                    style={{ minWidth: 320, height: 700 }}
+                  />
                 </div>
               </div>
 
@@ -268,6 +258,19 @@ export default function Contact() {
                         className="space-y-6"
                         data-testid="contact-form"
                       >
+                        {/* Honeypot field — visually hidden and unreachable by keyboard tab,
+                            but present in the DOM for bots that indiscriminately fill forms. */}
+                        <div className="absolute -left-[9999px] w-px h-px overflow-hidden" aria-hidden="true">
+                          <label htmlFor="website">Leave this field empty</label>
+                          <input
+                            id="website"
+                            type="text"
+                            tabIndex={-1}
+                            autoComplete="off"
+                            {...form.register('website')}
+                          />
+                        </div>
+
                         <FormField
                           control={form.control}
                           name="fullName"
